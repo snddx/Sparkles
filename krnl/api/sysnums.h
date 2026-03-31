@@ -43,4 +43,6 @@
 
 #define SYS_SYSCTL   120
 
+#define SYS_EXECVE_MODULE 1000
+
 #endif 

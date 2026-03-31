@@ -25,6 +25,8 @@
 
 #define PROMPT "munt3os>  "
 
+static char cmd_exec_buffer[CMDLINE_BUFSIZE];
+
 static int cmd_ls(tty_t *tty, vfs_node_t* target) {
     if (!target) {
         tty->puts(tty, "No such directory\n");
@@ -45,18 +47,30 @@ static int cmd_ls(tty_t *tty, vfs_node_t* target) {
     return 0;
 }
 
+static int cmd_execve(tty_t *tty, char* path, int argc, char **argv) {
+    uint64_t child_tid = sched_fork();
+    if (child_tid == 0) {
+        const char* exec_argv[argc + 1];
+        exec_argv[0] = &argv[0][2];
+        for (int i = 1; i < argc; i++) exec_argv[i] = argv[i];
+        exec_argv[argc] = NULL;
+        int ret = sys_execve(path, exec_argv);
+        tty->printf(tty, "File %s execution failed: permission denied (code %d)\n", exec_argv[0], ret);
+        sched_exit(ret); 
+    } else if (child_tid != (uint64_t)-1) {
+        int status = 0;
+        sched_waitpid(child_tid, &status);
+        //tty->printf(tty, "Process %llu exited with status %d\n", child_tid, status);
+    } else {
+        tty->printf(tty, "Fork failed before exec!\n");
+    }
+    return 0;
+}
 
 static int execute_cmd(tty_t *tty, int argc, char **argv) {
     if (argc == 0) return 0;
 
-    if (strcmp(argv[0], "echo") == 0) {
-        for (int i = 1; i < argc; ++i) {
-            if (i > 1) tty->putchar(tty, ' ');
-            tty->puts(tty, argv[i]);
-        }
-        tty->putchar(tty, '\n');
-        return 0;
-    }
+    
 
     if (strcmp(argv[0], "help") == 0) {
         tty->puts(tty, "Available commands: \n");
@@ -147,77 +161,6 @@ static int execute_cmd(tty_t *tty, int argc, char **argv) {
                 dev->header.class_code, class_name);
         }
         tty->printf(tty, "Total devices found: %d\n", pcie_device_count);
-        return 0;
-    }
-
-    if (strcmp(argv[0], "ls") == 0) {
-        vfs_node_t* target = tty->cwd;
-        if (!target) {
-            target = vfs_get_root();
-            tty->cwd = target; 
-        }
-
-        if (argc > 1) {
-            char* abs_path = vfs_resolve_path(tty->pwd, argv[1]);
-            if (!abs_path) return 0;
-            
-            target = vfs_get_root();
-            if (strcmp(abs_path, "/") != 0) {
-                char* temp_path = (char*)khmalloc(strlen(abs_path) + 1);
-                strcpy(temp_path, abs_path);
-
-                char* p = temp_path;
-                if (*p == '/') p++;
-                
-                while (*p) {
-                    char* slash = NULL;
-                    for (int i = 0; p[i]; i++) {
-                        if (p[i] == '/') {
-                            slash = &p[i];
-                            break;
-                        }
-                    }
-                    if (slash) *slash = '\0';
-                    
-                    target = vfs_finddir(target, p);
-                    if (!target) {
-                        break;
-                    }
-                    
-                    if (slash) {
-                        p = slash + 1;
-                    } else {
-                        break;
-                    }
-                }
-                khfree(temp_path);
-            }
-            if (!target) {
-                tty->printf(tty, "ls: cannot access '%s': No such file or directory\n", argv[1]);
-                khfree(abs_path);
-                return 0;
-            }
-            khfree(abs_path);
-        }
-
-        if (!target) {
-            tty->puts(tty, "VFS not initialized or no working directory\n");
-            return 0;
-        }
-
-        if (target->type != VFS_DIRECTORY) {
-            tty->printf(tty, "%s\n", target->name);
-            return 0;
-        }
-
-        uint32_t i = 0;
-        struct dirent* dent;
-        vfs_node_t *child;
-        while ((dent = vfs_readdir(target, i++)) != NULL) {
-            child = vfs_finddir(target, dent->name);
-            tty->printf(tty, "%s%s  ", dent->name, (child && child->type == VFS_DIRECTORY) ? "/" : "");
-        }
-        tty->puts(tty, "\n");
         return 0;
     }
 
@@ -447,23 +390,12 @@ static int execute_cmd(tty_t *tty, int argc, char **argv) {
     }
 
     if (memcmp(argv[0], "./", 2) == 0) {
-        uint64_t child_tid = sched_fork();
-        if (child_tid == 0) {
-            const char* exec_argv[argc + 1];
-            exec_argv[0] = &argv[0][2];
-            for (int i = 1; i < argc; i++) exec_argv[i] = argv[i];
-            exec_argv[argc] = NULL;
-            int ret = sys_execve(exec_argv[0], exec_argv);
-            tty->printf(tty, "File %s execution failed: permission denied (code %d)\n", exec_argv[0], ret);
-            sched_exit(ret); 
-        } else if (child_tid != (uint64_t)-1) {
-            int status = 0;
-            sched_waitpid(child_tid, &status);
-            //tty->printf(tty, "Process %llu exited with status %d\n", child_tid, status);
-        } else {
-            tty->printf(tty, "Fork failed before exec!\n");
-        }
-        return 0;
+        return cmd_execve(tty, argv[0], argc, argv);
+    }
+
+    if(1) {
+        snprintf(cmd_exec_buffer, CMDLINE_BUFSIZE, "/bin/%s", argv[0]);
+        return cmd_execve(tty, cmd_exec_buffer, argc, argv);
     }
 
     tty->printf(tty, "Unknown command: %s\n", argv[0]);
@@ -512,8 +444,6 @@ void cmdline_run(void) {
         int c = tty->getchar(tty);
 
         if (c == 0 || c == -1) {
-            
-            
             asm volatile("hlt");
             continue;
         }

@@ -18,9 +18,20 @@ static uint32_t dev_tty_read(vfs_node_t* node, uint32_t offset, uint32_t size, u
     uint32_t bytes_read = 0;
     while (bytes_read < size) {
         int c = tty->getchar(tty);
-        if (c >= 0) {
-            buffer[bytes_read++] = (uint8_t)c;
+        if (c != '\n') {
+            if(c == '\b') {
+                if(bytes_read > 0) {
+                    bytes_read--;
+                    buffer[bytes_read] = '\0';
+                } else {
+                    continue;
+                }
+            } else
+                buffer[bytes_read++] = (uint8_t)c;
+            tty->putchar(tty, c);
         } else {
+            buffer[bytes_read++] = (uint8_t)c;
+            tty->putchar(tty, c);
             break; 
         }
     }

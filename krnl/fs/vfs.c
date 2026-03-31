@@ -439,4 +439,12 @@ void kclose(vfs_node_t* node) {
     }
 }
 
-
+int kexists(const char* path) {
+    vfs_node_t* node = kopen(path);
+    if (node) {
+        kclose(node);
+        return 1;
+    }
+    kclose(node);
+    return 0;
+}

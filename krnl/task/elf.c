@@ -48,35 +48,80 @@ uint64_t elf_load(vfs_node_t* node, vmm_context_t* ctx) {
             uint64_t aligned_vaddr = vaddr & ~0xFFF;
             uint64_t diff = vaddr - aligned_vaddr;
             uint64_t pages = (memsz + diff + 0xFFF) / 0x1000;
+
+            //LOG_INFO("PT_LOAD[%d]: vaddr=0x%lx filesz=0x%lx memsz=0x%lx off=0x%lx aligned=0x%lx pages=%lu",
+            //         i, vaddr, filesz, memsz, offset, aligned_vaddr, pages);
             
             for (uint64_t j = 0; j < pages; j++) {
                 uint64_t target_vaddr = aligned_vaddr + j * 0x1000;
                 
                 if (vmm_virt_to_phys(ctx, target_vaddr) == 0) {
                     uint64_t paddr = (uint64_t)pmm_alloc(1);
+                    if (!paddr) {
+                        LOG_ERROR("pmm_alloc failed for page %lu of segment %d", j, i);
+                        khfree((uint8_t*)phdrs);
+                        return 0;
+                    }
                     
-                    memset((void*)(paddr + 0xFFFF800000000000), 0, 0x1000);
+                    memset((void*)(paddr + 0xFFFF800000000000ULL), 0, 0x1000);
                     vmm_map(ctx, target_vaddr, paddr, VMM_FLAG_PRESENT | VMM_FLAG_WRITE | VMM_FLAG_USER);
+                    
+                    /* verify mapping took effect */
+                    uint64_t check = vmm_virt_to_phys(ctx, target_vaddr);
+                    if (check == 0) {
+                        LOG_ERROR("vmm_map FAILED: target_vaddr=0x%lx paddr=0x%lx", target_vaddr, paddr);
+                    }
+                } else {
+                    LOG_INFO("  page 0x%lx already mapped", target_vaddr);
                 }
             }
-            
-            
-            
-            
-            
-            uint8_t* temp_buf = khmalloc(filesz);
-            if(temp_buf) {
-                if (vfs_read(node, offset, filesz, temp_buf) == filesz) {
-                    
-                    uint64_t old_cr3;
-                    asm volatile("mov %%cr3, %0" : "=r"(old_cr3));
-                    vmm_switch_context(ctx);
-                    memcpy((void*)vaddr, temp_buf, filesz);
-                    memset((void*)(vaddr + filesz), 0, memsz - filesz);
-                    asm volatile("mov %0, %%cr3" :: "r"(old_cr3) : "memory");
+        
+            if (filesz > 0) {
+                uint8_t* temp_buf = khmalloc(filesz);
+                if (!temp_buf) {
+                    LOG_ERROR("khmalloc(%lu) failed for segment %d", filesz, i);
+                    khfree((uint8_t*)phdrs);
+                    return 0;
                 }
+                ssize_t rd = vfs_read(node, offset, filesz, temp_buf);
+                if (rd != (ssize_t)filesz) {
+                    LOG_ERROR("vfs_read returned %ld, expected %lu", rd, filesz);
+                    khfree(temp_buf);
+                    khfree((uint8_t*)phdrs);
+                    return 0;
+                }
+
+                uint64_t write_fail = 0;
+                for (uint64_t b = 0; b < filesz; b++) {
+                    uint64_t dst = vaddr + b;
+                    uint64_t page_virt = dst & ~0xFFFULL;
+                    uint64_t page_off  = dst &  0xFFFULL;
+                    uint64_t phys = vmm_virt_to_phys(ctx, page_virt);
+                    if (phys)
+                        *((uint8_t*)(phys + 0xFFFF800000000000ULL + page_off)) = temp_buf[b];
+                    else
+                        write_fail++;
+                }
+                if (write_fail)
+                    LOG_ERROR("segment %d: %lu bytes could not be written (phys=0)", i, write_fail);
+
+                /* verify first bytes actually written */
+                {
+                    uint64_t phys0 = vmm_virt_to_phys(ctx, vaddr & ~0xFFFULL);
+                    uint64_t off0 = vaddr & 0xFFFULL;
+                    if (phys0) {
+                        uint8_t* check_ptr = (uint8_t*)(phys0 + 0xFFFF800000000000ULL + off0);
+                        //LOG_INFO("  verify first 4 bytes at vaddr 0x%lx: %02x %02x %02x %02x (expected %02x %02x %02x %02x)",
+                        //         vaddr, check_ptr[0], check_ptr[1], check_ptr[2], check_ptr[3],
+                        //         temp_buf[0], temp_buf[1], temp_buf[2], temp_buf[3]);
+                    } else {
+                        LOG_ERROR("  verify FAILED: phys=0 for vaddr 0x%lx", vaddr);
+                    }
+                }
+
                 khfree(temp_buf);
             }
+            /* .bss (memsz > filesz) is already zero — pages were memset(0) above */
         }
     }
 

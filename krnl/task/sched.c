@@ -142,6 +142,10 @@ uint64_t sched_tick(uint64_t rsp) {
     
     current_thread = next_t;
     
+    if (current_thread->old_cr3_pending) {
+        vmm_free_cr3(current_thread->old_cr3_pending);
+        current_thread->old_cr3_pending = 0;
+    }
     
     asm volatile("mov %0, %%cr3" :: "r"(current_thread->cr3) : "memory");
     
@@ -212,8 +216,8 @@ int sched_waitpid(uint64_t pid, int* status) {
                 vmm_free_cr3(target->cr3);
             }
 
-            
-            kfree(target->stack_bottom);
+            if ((uint64_t)target->stack_bottom >= 0xFFFF800000000000ULL)
+                kfree(target->stack_bottom);
             
             kfree(target);
             

@@ -45,6 +45,13 @@ void idt_set_descriptor(uint8_t vector, void* isr, uint8_t flags) {
 #define HANG() asm volatile("cli; hlt")
 
 __attribute__((interrupt)) 
+static void isr_stab(struct interrupt_frame* frame) {
+    LOG_INFO("Interrupt at 0x%llx", frame->ip);
+    kpanic(frame, "Kernel panic triggered by isr_stab at RIP: 0x%llx", frame->ip);
+    HANG(); 
+}
+
+__attribute__((interrupt)) 
 static void isr_divide_by_zero(struct interrupt_frame* frame) {
     LOG_ERROR("[PANIC] Divide by Zero! RIP: 0x%p, CS: 0x%llx, RFLAGS: 0x%llx, RSP: 0x%p, SS: 0x%llx\n", 
             frame->ip, frame->cs, frame->flags, frame->sp, frame->ss);
@@ -57,6 +64,14 @@ static void isr_gpf(struct interrupt_frame* frame, uint64_t error_code) {
     LOG_ERROR("[PANIC] General Protection Fault (GPF)! Error Code: 0x%llx, RIP: 0x%p, CS: 0x%llx, RFLAGS: 0x%llx, RSP: 0x%p, SS: 0x%llx\n", 
             error_code, frame->ip, frame->cs, frame->flags, frame->sp, frame->ss);
     kpanic(frame, "#GPF: General Protection Fault");
+    HANG();
+}
+
+__attribute__((interrupt)) 
+static void isr_df(struct interrupt_frame* frame, uint64_t error_code) {
+    LOG_ERROR("[PANIC] Double Fault (DF)! Error Code: 0x%llx, RIP: 0x%p, CS: 0x%llx, RFLAGS: 0x%llx, RSP: 0x%p, SS: 0x%llx\n", 
+            error_code, frame->ip, frame->cs, frame->flags, frame->sp, frame->ss);
+    kpanic(frame, "#DF: Double Fault");
     HANG();
 }
 
@@ -122,9 +137,13 @@ void idt_init(void) {
         memset(&idt[i], 0, sizeof(idt_entry_t)); 
     }
 
+    for(int i = 0; i < 256; i++) {
+        idt_set_descriptor(i, isr_stab, 0x8E); 
+    }
     
     idt_set_descriptor(0x00, isr_divide_by_zero, 0x8E);
     idt_set_descriptor(0x03, isr_breakpoint,     0x8E);
+    idt_set_descriptor(0x08, isr_df,             0x8E);
     idt_set_descriptor(0x0D, isr_gpf,            0x8E);
     idt_set_descriptor(0x0E, isr_page_fault,     0x8E);
 

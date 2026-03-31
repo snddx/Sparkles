@@ -117,3 +117,4 @@ int kmkdir(vfs_node_t* node, char* name, uint16_t permission);
 int krmdir(vfs_node_t* node, char* name);
 void kclose(vfs_node_t* node);
 int kremove(vfs_node_t* node, char* name);
+int kexists(const char* path);

@@ -1,5 +1,14 @@
 # Devlog
 
+## 2026-03-30
+### System Calls:
+- Added `sysctl` system call for querying and setting kernel parameters at runtime.
+- Added `execve_module` system call for executing a module as a new process, allowing for dynamic loading and execution of code in user space.
+### Fixes:
+- Fixed execve and fork: goodbye stack overflow and triple fault :D
+
+### Programs:
+
 ## 2026-03-25
 ### Filesystem:
 - Fix memory leaks in VFS and ext2

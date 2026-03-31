@@ -1,7 +1,7 @@
 CC=gcc
 LD=ld
 CFLAGS_INIT = -c -std=gnu11 -ffreestanding -fno-stack-protector -fno-stack-check -fno-lto -mgeneral-regs-only \
-	-fPIE -m64 -march=x86-64 -mno-80387 -mno-mmx -mno-sse -mno-sse2 -mno-red-zone
+	-fno-omit-frame-pointer -fPIE -m64 -march=x86-64 -mno-80387 -mno-mmx -mno-sse -mno-sse2 -mno-red-zone
 CINCLUDES = -I include
 
 KRNL_SRC        = $(wildcard krnl/*.c) $(wildcard krnl/**/*.c) $(wildcard krnl/**/**/*.c)
@@ -26,8 +26,13 @@ kernel: $(KRNL_SRC)
 		echo "[CC] Compiling $$base..."; \
 		$(CC) $(CFLAGS_INIT) $(CINCLUDES) $(KRNL_INC) $$src -o $(KRNL_BUILD)/krnl/$$base.o; \
 	done
+	@echo "[LD] Linking kernel.elf (pass 1 — for symbol extraction)..."
 	@$(LD) $(KRNL_BUILD)/krnl/*.o -o kernel.elf -T krnl/linker.ld -nostdlib -static -pie --no-dynamic-linker -z text -z max-page-size=0x1000
-	@echo "[LD] Linking kernel.elf..."
+	@echo "[KSYMS] Generating symbol table..."
+	@sh scripts/gen_ksyms.sh kernel.elf $(KRNL_BUILD)/krnl/ksyms_data.c
+	@$(CC) $(CFLAGS_INIT) $(CINCLUDES) $(KRNL_INC) $(KRNL_BUILD)/krnl/ksyms_data.c -o $(KRNL_BUILD)/krnl/ksyms_data.o
+	@echo "[LD] Linking kernel.elf (pass 2 — with symbol table)..."
+	@$(LD) $(KRNL_BUILD)/krnl/*.o -o kernel.elf -T krnl/linker.ld -nostdlib -static -pie --no-dynamic-linker -z text -z max-page-size=0x1000
 
 iso: kernel initramfs
 	mkdir -p iso_root/boot
@@ -55,7 +60,7 @@ run: iso
 		-M q35 -m 256M -serial stdio -device pci-ohci \
 		-drive if=none,id=sda,file=ext2.img,format=raw \
 		-device ahci,id=ahci \
-		-device ide-hd,drive=sda,bus=ahci.0 \
+		-device ide-hd,drive=sda,bus=ahci.0 
 
 run-host: iso
 	qemu-system-x86_64 -cdrom muntos.iso -d int -no-reboot -D qemu.log \

@@ -1,13 +1,13 @@
 #include "syscall.h"
-#include "../task/sched.h"
-#include "../task/exec.h"
-#include "../fs/vfs.h"
-#include "../hw/idt.h"
-#include "../log.h"
-#include "../mem/vmm.h"
-#include "../net/socket.h"
-#include "../mem/pmm.h"
-#include <string.h>
+#include "task/sched.h"
+#include "task/exec.h"
+#include "fs/vfs.h"
+#include "hw/idt.h"
+#include "log.h"
+#include "mem/vmm.h"
+#include "net/socket.h"
+#include "mem/pmm.h"
+#include "tty.h"
 
 #include <hw/rtc.h>
 
@@ -63,6 +63,7 @@ static int sys_read(int fd, void* buffer, size_t size) {
 
     file_descriptor_t* fdesc = &thread->fds[fd];
 
+    //LOG_INFO("Reading from FD %d (node: %s, offset: %llu, size: %llu)", fd, fdesc->node->name, fdesc->offset, size);
     uint32_t bytes_read = vfs_read(fdesc->node, fdesc->offset, size, buffer);
     fdesc->offset += bytes_read;
 
@@ -170,18 +171,12 @@ static int sys_chdir(const char* path) {
     if (!path) return -1;
     vfs_node_t* node = uopen(path, O_RDONLY);
     if (!node) return -1;
+    kclose(node);
 
-    if (node->type != VFS_DIRECTORY && node->type != VFS_MOUNTPOINT) {
-        kclose(node);
-        return -1;
-    }
+    tty_t *tty;
+    tty_get(-1, &tty);
 
-    thread_t* thread = sched_get_current_thread();
-    if (thread->cwd) {
-        kclose(thread->cwd);
-    }
-    thread->cwd = node;
-    return 0;
+    return tty->cd(tty, path);
 }
 
 static int sys_ioctl(int fd, int request, void* arg) {
@@ -371,7 +366,7 @@ static int sys_chown(const char* path, uid_t owner, gid_t group) {
 }
 
 uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5) {
-    
+    //LOG_INFO("Syscall invoked: num=%llu, arg1=%llx, arg2=%llx, arg3=%llx, arg4=%llx, arg5=%llx", num, arg1, arg2, arg3, arg4, arg5);
     switch (num) {
         case SYS_READ:
             return sys_read((int)arg1, (void*)arg2, (size_t)arg3);
@@ -383,8 +378,10 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             return sys_close((int)arg1);
         case SYS_FORK:
             return sched_fork();
-        case SYS_EXECVE:
-            return sys_execve((const char*)arg1, (const char**)arg2);
+        case SYS_EXECVE: {
+
+            return sys_execve((const char*)arg1, (const char**)arg2);;
+        }
         case SYS_EXIT:
             sched_exit((int)arg1);
             return 0; 
@@ -447,6 +444,9 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             return sys_accept((int)arg1, (struct sockaddr_un*)arg2, (size_t*)arg3);
         case SYS_CONNECT:
             return sys_connect((int)arg1, (const struct sockaddr_un*)arg2, (size_t)arg3);
+
+        case SYS_EXECVE_MODULE:
+            return sys_execve_module((const char*)arg1, (const char**)arg2);
         default:
             LOG_WARN("Unknown syscall %llu", num);
             return -1;
@@ -486,8 +486,6 @@ __attribute__((naked)) void isr_syscall(void) {
 }
 
 void syscall_init(void) {
-    
-    
     idt_set_descriptor(0x80, isr_syscall, 0xEE); 
     
     LOG_INFO("Syscalls initialized (Wired to INT 0x80, User Access Enabled)");

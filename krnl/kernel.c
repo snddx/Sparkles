@@ -1,9 +1,5 @@
 #include <kernel.h>
 
-#include "log.h"
-LOG_MODULE("kernel");
-
-
 #include "mem/pmm.h"
 #include "mem/vmm.h"
 #include <mm.h>
@@ -17,6 +13,7 @@ LOG_MODULE("kernel");
 
 #include "task/sched.h"
 #include "api/syscall.h"
+#include "task/exec.h"
 #include "font/psf.h"
 
 #include "fs/vfs.h"
@@ -36,8 +33,10 @@ LOG_MODULE("kernel");
 #include "hw/ps2.h"
 #include "hw/pcie.h"
 #include "hw/usb/usb.h"
-
 #include "hw/rtc.h"
+
+#include "log.h"
+LOG_MODULE("kernel");
 
 #define PMM_BLOCK_SIZE 4096
 
@@ -61,6 +60,13 @@ void thread_vidswap(void) {
     }
 }
 
+void thread_login(void) {
+    sys_execve("/bin/login", NULL);
+    while (1) {
+        asm volatile("hlt");
+    }
+}
+
 static inline void enable_sse(void) {
     uint64_t cr0, cr4;
     asm volatile("mov %%cr0, %0" : "=r"(cr0));
@@ -75,6 +81,10 @@ static inline void enable_sse(void) {
 }
 
 time_t start_time = 0;
+struct execve_module_entry cmdline_module = {
+    .name = "/sys/uxsh",
+    .fn = cmdline_run
+};
 
 int kmain(tty_t *tty, int flags, void* initrd_base, size_t initrd_size) {
     if(!tty) {
@@ -123,7 +133,6 @@ int kmain(tty_t *tty, int flags, void* initrd_base, size_t initrd_size) {
     vfs_mount("procfs", "/proc", "procfs", NULL);
     procfs_setup();
 
-    vfs_mount("/dev/sda", "/mnt", "ext2", NULL);
     
     dev_null_init();
     dev_zero_init();
@@ -138,21 +147,38 @@ int kmain(tty_t *tty, int flags, void* initrd_base, size_t initrd_size) {
     sched_init();
     syscall_init();
     
+    uint64_t cr3;
+    asm volatile("mov %%cr3, %0" : "=r"(cr3));
     
-    sched_kthread("/sys/usbpoll", (void*)usb_polling_thread, CAP_KERNEL | CAP_SYS_ADMIN, UID_ROOT, GID_ROOT);
+    void* stack_usbpolling = (void*)kmalloc(4096);
+    void* stack_cmdline = (void*)kmalloc(8192); 
+    void* stack_vidswap = (void*)kmalloc(4096);
+
+    sched_add_thread("[USB Polling]", (void*)usb_polling_thread, stack_usbpolling, 4096, cr3);
 
     if(vid_fb_enable_swap(tty->fb) == 0) {
         LOG_INFO("Framebuffer swap enabled successfully.");
-        sched_kthread("/sys/video", (void*)thread_vidswap, CAP_KERNEL, UID_ROOT, GID_ROOT);
+        sched_add_thread("[Video]", (void*)thread_vidswap, stack_vidswap, 4096, cr3);
     } else {
         LOG_ERROR("Failed to enable framebuffer swap.");
     }
 
+    vfs_mount("/dev/sda", "/mnt", "tarfs", NULL);
+    
     if(acpi_ps2_keyboard_present() || usb_dev_present(USB_DEV_TYPE_KEYBOARD)) {
-        sched_kthread("/sys/cmdline", cmdline_run, CAP_KTHREAD, UID_ROOT, GID_ROOT);
+        //sched_add_thread("UxSh (Fake)", cmdline_run, stack_cmdline, 8192, cr3);
     } else {
         tty_printf("No PS/2 keyboard or USB keyboard detected. CMDLINE support will be disabled.\n");
     }
+
+    sys_module_reg(&cmdline_module);
+
+    if(KERNEL_DEBUG) {
+        sched_add_thread("/sys/uxsh", cmdline_run, stack_cmdline, 8192, cr3);
+    } else {
+        sched_add_thread("login", thread_login, stack_cmdline, 8192, cr3);
+    }
+    
 
     lapic_timer_init(0xEF, 10000000, 0x0B);
 
