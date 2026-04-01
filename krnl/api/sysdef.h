@@ -4,11 +4,17 @@
 #include <stdint.h>
 
 
-#define TTY_IOCTL_CLEAR_SCREEN 0
-#define TTY_IOCTL_SET_FG_COLOR 1
-#define TTY_IOCTL_SET_BG_COLOR 2
-#define TTY_IOCTL_SET_CURSOR_POS 3
-#define TTY_IOCTL_GET_CURSOR_POS 4
+#define TTY_IOCTL_CLEAR_SCREEN 0  //input: none
+#define TTY_IOCTL_SET_FG_COLOR 1 //input: uint32_t color in 0xRRGGBB format
+#define TTY_IOCTL_SET_BG_COLOR 2 //input: uint32_t color in 0xRRGGBB format
+#define TTY_IOCTL_SET_CURSOR_POS 3 //input: struct { uint32_t row; uint32_t col; }
+#define TTY_IOCTL_GET_CURSOR_POS 4 //output: struct { uint32_t row; uint32_t col; }
+#define TTY_IOCTL_GET_LINES 6 //output: uint32_t lines
+#define TTY_IOCTL_GET_COLS 7 //output: uint32_t cols
+#define TTY_IOCTL_ECHO_ON 20 //input: none
+#define TTY_IOCTL_ECHO_OFF 21 //input: none
+#define SYSCTL_IOCTL_SHUTDOWN 0x1000
+#define SYSCTL_IOCTL_REBOOT 0x1001
 
 #define FBDEV_IOCTL_GET_INFO 0x1001
 #define FBDEV_IOCTL_MAP 0x1002

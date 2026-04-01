@@ -102,10 +102,41 @@ static void __tty_handle_ansi_c(tty_t* tty, char c) {
                 }
             }
         } else if (c == 'J') {
-            
+            //Clear screen
             int val = 0;
             if (tty->ansi_buf_idx > 0) val = tty->ansi_buf[0] - '0';
             if (val == 2 && tty->clear) tty->clear(tty);
+        } else if (c == 'K') {
+            //Clear line
+            //LOG_INFO("ANSI Clear Line with arg: %d", tty->ansi_buf_idx > 0 ? tty->ansi_buf[0] - '0' : 0);
+            int val = 0;
+            if (tty->ansi_buf_idx > 0) val = tty->ansi_buf[0] - '0';
+            switch (val)
+            {
+            case 0:
+                if(tty->font) {
+                    vid_fb_fillrect(tty->fb, tty->fb_x, tty->fb_y, tty->fb->width - tty->fb_x, char_h, tty->bg_color);
+                } else {
+                    vid_fb_fillrect(tty->fb, tty->fb_x, tty->fb_y, tty->fb->width - tty->fb_x, char_h, tty->bg_color);
+                }
+            break;
+            case 1:
+                if(tty->font) {
+                    vid_fb_fillrect(tty->fb, 0, tty->fb_y, tty->fb_x + char_w, char_h, tty->bg_color);
+                } else {
+                    vid_fb_fillrect(tty->fb, 0, tty->fb_y, tty->fb_x + char_w, char_h, tty->bg_color);
+                }
+            break;
+            case 2:
+                if(tty->font) {
+                    vid_fb_fillrect(tty->fb, 0, tty->fb_y, tty->fb->width, char_h, tty->bg_color);
+                } else {
+                    vid_fb_fillrect(tty->fb, 0, tty->fb_y, tty->fb->width, char_h, tty->bg_color);
+                }
+            break;
+            default:
+                break;
+            }
         } else if (c == 'H' || c == 'f') {
             
             int arg1 = 1, arg2 = 1;
@@ -149,6 +180,8 @@ static int __tty_putchar_impl(tty_t* tty, char c) {
         tty->fb_x = 0;
         tty->fb_y += char_h;
         
+    } else if (c == '\r') {
+        tty->fb_x = 0;  
     } else if (c == '\t') {
         for (size_t i = 0; i < 4; i++)
             __tty_putchar_impl(tty, ' ');
@@ -311,6 +344,9 @@ int tty_init(tty_t* tty, framebuffer_t *fb) {
     tty->cursor_col = 0;
     tty->cursor_row = 0;
 
+    tty->rows       = fb->height / 8;
+    tty->cols       = fb->width / 6;
+
     tty->colors.fg_color_index = ANSI_NUM_WHITE_BOLD;
     tty->colors.bg_color_index = ANSI_NUM_BLACK;
 
@@ -336,6 +372,7 @@ int tty_init(tty_t* tty, framebuffer_t *fb) {
     strcpy(tty->pwd, "/");
     tty->cd         = __tty_cd_impl;
 
+    tty->echo_enabled = true;
     tty->freezed     = false;
     tty->ansi_state  = 0;
     tty->ansi_buf_idx = 0;
@@ -441,7 +478,10 @@ int tty_load_cfg(tty_t* tty, const char* path) {
         if (font) {
             if(tty != NULL) {
                 LOG_INFO("Font loaded: %dx%d glyphs", font->width, font->height);
+                tty->rows = tty->fb->height / font->height;
+                tty->cols = tty->fb->width / font->width;
                 tty->font = font;
+                
             }
         } else {
             LOG_ERROR("Failed to load font from %s", font_path);

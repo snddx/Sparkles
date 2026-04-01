@@ -5,7 +5,7 @@
 #include "mem/kheap.h"
 #include "log.h"
 #include "cstdlib.h"
-
+#include "tty.h"
 #include "task/sched.h"
 
 LOG_MODULE("vfs")
@@ -307,8 +307,11 @@ static int has_permission(vfs_node_t* node, uint32_t uid, uint32_t gid, uint16_t
 
 vfs_node_t* kopen(const char* path) {
     if (!path) return NULL;
+
+    tty_t *tty;
+    tty_get(-1, &tty);
     
-    char* resolved = vfs_resolve_path("/", path);
+    char* resolved = vfs_resolve_path(tty->pwd, path);
     if (!resolved) return NULL;
 
     vfs_node_t* curr = fs_root;
@@ -445,6 +448,5 @@ int kexists(const char* path) {
         kclose(node);
         return 1;
     }
-    kclose(node);
     return 0;
 }

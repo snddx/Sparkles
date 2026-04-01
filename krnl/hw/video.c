@@ -66,6 +66,18 @@ static inline int vid_fb_putpixel(framebuffer_t* fb, uint64_t x, uint64_t y, uin
     return 0;
 }
 
+int vid_fb_fillrect(framebuffer_t* fb, uint64_t x, uint64_t y, uint64_t width, uint64_t height, uint32_t color) {
+    if (!fb || !fb->buffer) return -1;
+
+    for (uint64_t j = 0; j < height; j++) {
+        for (uint64_t i = 0; i < width; i++) {
+            vid_fb_putpixel(fb, x + i, y + j, color);
+        }
+    }
+
+    return 0;
+}
+
 int vid_fb_drawchar(framebuffer_t* fb, uint64_t x, uint64_t y, char c, uint32_t fg_color, uint32_t bg_color) {
     if (!fb || !fb->buffer) return -1;
     if (c < FONT_6X8_SLIM_START_CHAR || c >= FONT_6X8_SLIM_START_CHAR + FONT_6X8_SLIM_LENGTH) return -1;

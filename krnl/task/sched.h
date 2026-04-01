@@ -39,11 +39,12 @@ typedef struct thread {
     char name[256];
     uint64_t rsp;
     uint64_t cr3;
-    uint64_t old_cr3_pending;  /* deferred free: set by execve, freed by sched_tick */
+    uint64_t old_cr3_pending;
     uint64_t start_time;
     
     void* stack_bottom;
     size_t stack_size;
+    void* kernel_stack;   
     
     uint64_t heap_start;
     uint64_t heap_end;

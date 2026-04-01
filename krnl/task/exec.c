@@ -59,6 +59,7 @@ static inline void write_u64_new(vmm_context_t *ctx, uint64_t vaddr, uint64_t va
 
 int sys_execve(const char* path, const char** argv) {
     /* ---- 1. Copy argv into kernel buffers BEFORE any CR3 change -------- */
+    //tty_printf("sys_execve: path=%s argv=%p\n", path, argv);
     int argc = 0;
     char *kargv[256];
     if (argv) {
@@ -159,8 +160,10 @@ int sys_execve(const char* path, const char** argv) {
     return 0;
 
 fail_ctx:
+    LOG_ERROR("sys_execve failed to load ELF or set up stack for path: %s", path);
     kfree(new_ctx);
 fail_argv:
+    LOG_ERROR("sys_execve failed to copy argv for path: %s", path);
     for (int i = 0; i < argc; i++) kfree(kargv[i]);
     return -1;
 }
@@ -184,7 +187,6 @@ int sys_execve_module(const char* path, const char** argv) {
 
     list_foreach(execve_module_list, mentry) {
         struct execve_module_entry* mod_entry = (struct execve_module_entry*)mentry->value;
-        LOG_INFO("Found execve module '%s' at %p, executing...", mod_entry->name, mod_entry->fn);
         if (strcmp(mod_entry->name, path) == 0) {
             LOG_INFO("Found execve module '%s' at %p, executing...", mod_entry->name, mod_entry->fn);
             void (*mod_fn)(void*) = (void (*)(void*))mod_entry->fn;

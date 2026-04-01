@@ -28,10 +28,12 @@ static uint32_t dev_tty_read(vfs_node_t* node, uint32_t offset, uint32_t size, u
                 }
             } else
                 buffer[bytes_read++] = (uint8_t)c;
-            tty->putchar(tty, c);
+            if(tty->echo_enabled)
+                tty->putchar(tty, c);
         } else {
             buffer[bytes_read++] = (uint8_t)c;
-            tty->putchar(tty, c);
+            if(tty->echo_enabled)
+                tty->putchar(tty, c);
             break; 
         }
     }
@@ -86,6 +88,19 @@ static int dev_tty_ioctl(vfs_node_t* node, int request, void* arg) {
             LOG_INFO("TTY_IOCTL_MAP_FRAMEBUFFER done: buf=%llx w=%d h=%d", (uint64_t)info->buffer, info->width, info->height);
             break;
         }
+        case TTY_IOCTL_ECHO_ON:
+        case TTY_IOCTL_ECHO_OFF:
+            int enable = (request == TTY_IOCTL_ECHO_ON) ? 1 : 0;
+            tty->echo_enabled = enable;
+            break;
+        case TTY_IOCTL_GET_LINES:
+            if (!arg) break;
+            *(uint32_t*)arg = tty->rows;
+            break;
+        case TTY_IOCTL_GET_COLS:
+            if (!arg) break;
+            *(uint32_t*)arg = tty->cols;
+            break;
         default:
             return -1;
     }

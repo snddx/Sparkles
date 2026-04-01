@@ -44,7 +44,7 @@ typedef struct tty_s {
 
     
     bool freezed;
-
+    bool echo_enabled;
     
     ring_buffer_t input_buffer;
 

@@ -79,7 +79,7 @@ int mm_init(void) {
     //kmallocs[KMALLOC_4096]  = kmem_cache_create("kmalloc-4096", 4096);
 
     
-    #define BUDDY_POOL_PAGES 256
+    #define BUDDY_POOL_PAGES 1024
     void* buddy_phys = pmm_alloc(BUDDY_POOL_PAGES);
     if (buddy_phys == NULL) {
         LOG_ERROR("mm_init: pmm_alloc for buddy pool failed!");
@@ -88,7 +88,7 @@ int mm_init(void) {
     kmem_buddy_init(
         &kbuddy,
         phys_to_virt((uint64_t)buddy_phys),
-        BUDDY_POOL_PAGES * 4096
+        BUDDY_POOL_PAGES * PAGE_SIZE
     );
 
     mm_test();

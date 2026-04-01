@@ -1,5 +1,14 @@
 # Devlog
 
+## 2026-04-01
+### Fixes:
+- Fixed execve, fork and exit: goodbye memory leaks :D.
+- Fixed memory leaks in scheduler.
+- Fixed uopen/kopen: now properly resolves paths relative to the current working directory of the calling thread, instead of always resolving from the root directory.
+### /bin:
+- Added `login` and `logout` .
+- Added `more` for paginated file viewing.
+
 ## 2026-03-30
 ### System Calls:
 - Added `sysctl` system call for querying and setting kernel parameters at runtime.

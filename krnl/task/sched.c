@@ -50,6 +50,7 @@ thread_t* sched_add_thread(const char* name, void (*entry_point)(void), void* st
     t->cr3 = cr3;
     t->stack_bottom = stack_bottom;
     t->stack_size = stack_size;
+    t->kernel_stack = stack_bottom;
     t->state = THREAD_RUNNING;
     t->exit_code = 0;
     t->parent_id = current_thread ? current_thread->id : 0;
@@ -211,13 +212,18 @@ int sched_waitpid(uint64_t pid, int* status) {
                 if (thread_queue == target) thread_queue = target->next;
             }
 
+            if (target->old_cr3_pending) {
+                vmm_free_cr3(target->old_cr3_pending);
+                target->old_cr3_pending = 0;
+            }
+
             if (target->cr3 != (uint64_t)vmm_get_kernel_context()->pml4_phys) {
                 
                 vmm_free_cr3(target->cr3);
             }
 
-            if ((uint64_t)target->stack_bottom >= 0xFFFF800000000000ULL)
-                kfree(target->stack_bottom);
+            if (target->kernel_stack)
+                kfree(target->kernel_stack);
             
             kfree(target);
             
@@ -269,6 +275,7 @@ uint64_t sched_fork_internal(uint64_t rsp_val) {
         kfree(child);
         return -1;
     }
+    child->kernel_stack = child->stack_bottom;
 
     child->start_time = rtc_get_unix_time();
     

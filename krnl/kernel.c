@@ -163,7 +163,9 @@ int kmain(tty_t *tty, int flags, void* initrd_base, size_t initrd_size) {
         LOG_ERROR("Failed to enable framebuffer swap.");
     }
 
-    vfs_mount("/dev/sda", "/mnt", "tarfs", NULL);
+    if(kexists("/dev/sda")) {
+        vfs_mount("/dev/sda", "/mnt", "tarfs", NULL);
+    }
     
     if(acpi_ps2_keyboard_present() || usb_dev_present(USB_DEV_TYPE_KEYBOARD)) {
         //sched_add_thread("UxSh (Fake)", cmdline_run, stack_cmdline, 8192, cr3);
@@ -178,7 +180,6 @@ int kmain(tty_t *tty, int flags, void* initrd_base, size_t initrd_size) {
     } else {
         sched_add_thread("login", thread_login, stack_cmdline, 8192, cr3);
     }
-    
 
     lapic_timer_init(0xEF, 10000000, 0x0B);
 

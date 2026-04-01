@@ -9,8 +9,7 @@
 #include "fs/vfs.h"
 #include "hw/pcie.h"
 #include "hw/usb/usb.h"
-#include "mem/pmm.h"
-#include "mem/kheap.h"
+#include "mm.h"
 #include "task/sched.h"
 #include "task/exec.h"
 
@@ -55,7 +54,7 @@ static int cmd_execve(tty_t *tty, char* path, int argc, char **argv) {
         for (int i = 1; i < argc; i++) exec_argv[i] = argv[i];
         exec_argv[argc] = NULL;
         int ret = sys_execve(path, exec_argv);
-        tty->printf(tty, "File %s execution failed: permission denied (code %d)\n", exec_argv[0], ret);
+        tty->printf(tty, "File %s execution failed: permission denied (code %d)\n", path, ret);
         sched_exit(ret); 
     } else if (child_tid != (uint64_t)-1) {
         int status = 0;
@@ -175,69 +174,6 @@ static int execute_cmd(tty_t *tty, int argc, char **argv) {
         if (tty->cd(tty, argv[1]) != 0) {
             tty->printf(tty, "cd: %s: Not a directory\n", argv[1]);
         }
-        return 0;
-    }
-
-    if (strcmp(argv[0], "cat") == 0) {
-        if (argc < 2) {
-            tty->puts(tty, "cat: missing operand\n");
-            return 0;
-        }
-        
-        char* abs_path = vfs_resolve_path(tty->pwd, argv[1]);
-        if (!abs_path) return 0;
-
-        vfs_node_t* root = vfs_get_root();
-        vfs_node_t* target = root;
-        
-        if (strcmp(abs_path, "/") != 0) {
-            char* temp_path = (char*)khmalloc(strlen(abs_path) + 1);
-            strcpy(temp_path, abs_path);
-
-            char* p = temp_path;
-            if (*p == '/') p++;
-            
-            while (*p) {
-                char* slash = NULL;
-                for (int j = 0; p[j]; j++) {
-                    if (p[j] == '/') {
-                        slash = &p[j];
-                        break;
-                    }
-                }
-                if (slash) *slash = '\0';
-                
-                target = vfs_finddir(target, p);
-                if (!target) {
-                    break;
-                }
-                
-                if (slash) {
-                    p = slash + 1;
-                } else {
-                    break;
-                }
-            }
-            khfree(temp_path);
-        }
-
-        if (!target) {
-            tty->printf(tty, "cat: %s: No such file or directory\n", argv[1]);
-        } else if (target->type == VFS_DIRECTORY) {
-            tty->printf(tty, "cat: %s: Is a directory\n", argv[1]);
-        } else {
-            uint8_t* buf = (uint8_t*)khmalloc(target->size + 1);
-            if (buf) {
-                uint32_t bytes_read = vfs_read(target, 0, target->size, buf);
-                buf[bytes_read] = '\0';
-                tty->puts(tty, (char*)buf);
-                if (bytes_read > 0 && buf[bytes_read - 1] != '\n') {
-                    tty->puts(tty, "\n");
-                }
-                khfree(buf);
-            }
-        }
-        khfree(abs_path);
         return 0;
     }
 
@@ -429,12 +365,11 @@ static int parse_and_execute(tty_t* tty, char *line) {
     return execute_cmd(tty, argc, args);
 }
 
-
 void cmdline_run(void) {
     tty_t *tty;
     tty_get(-1, &tty);
 
-    char buf[CMDLINE_BUFSIZE];
+    char *buf = kmalloc(CMDLINE_BUFSIZE);
     size_t pos = 0;
 
     
@@ -455,6 +390,8 @@ void cmdline_run(void) {
             buf[pos] = '\0';
             if (pos > 0) {
                 if (parse_and_execute(tty, buf) == 1) {
+                    kfree(buf);
+                    sched_exit(0);
                     break; 
                 }
             }
