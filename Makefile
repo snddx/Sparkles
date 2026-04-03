@@ -26,11 +26,17 @@ kernel: $(KRNL_SRC)
 		echo "[CC] Compiling $$base..."; \
 		$(CC) $(CFLAGS_INIT) $(CINCLUDES) $(KRNL_INC) $$src -o $(KRNL_BUILD)/krnl/$$base.o; \
 	done
+	@if [ ! -f $(KRNL_BUILD)/krnl/ksyms_data.c.o ]; then \
+		echo "[KSYMS] Generating stub symbol table for pass 1..."; \
+		printf '#include <stdint.h>\ntypedef struct { uint64_t addr; const char *name; } ksym_entry_t;\nconst ksym_entry_t ksym_table[] = {};\nconst uint64_t ksym_count = 0;\n' \
+			> $(KRNL_BUILD)/krnl/ksyms_data.c; \
+		$(CC) $(CFLAGS_INIT) $(CINCLUDES) $(KRNL_INC) $(KRNL_BUILD)/krnl/ksyms_data.c -o $(KRNL_BUILD)/krnl/ksyms_data.c.o; \
+	fi
 	@echo "[LD] Linking kernel.elf (pass 1 — for symbol extraction)..."
 	@$(LD) $(KRNL_BUILD)/krnl/*.o -o kernel.elf -T krnl/linker.ld -nostdlib -static -pie --no-dynamic-linker -z text -z max-page-size=0x1000
 	@echo "[KSYMS] Generating symbol table..."
 	@sh scripts/gen_ksyms.sh kernel.elf $(KRNL_BUILD)/krnl/ksyms_data.c
-	@$(CC) $(CFLAGS_INIT) $(CINCLUDES) $(KRNL_INC) $(KRNL_BUILD)/krnl/ksyms_data.c -o $(KRNL_BUILD)/krnl/ksyms_data.o
+	@$(CC) $(CFLAGS_INIT) $(CINCLUDES) $(KRNL_INC) $(KRNL_BUILD)/krnl/ksyms_data.c -o $(KRNL_BUILD)/krnl/ksyms_data.c.o
 	@echo "[LD] Linking kernel.elf (pass 2 — with symbol table)..."
 	@$(LD) $(KRNL_BUILD)/krnl/*.o -o kernel.elf -T krnl/linker.ld -nostdlib -static -pie --no-dynamic-linker -z text -z max-page-size=0x1000
 
