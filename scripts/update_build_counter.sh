@@ -33,10 +33,10 @@ cat > "$HEADER_FILE" <<EOF
 #define BUILD_NUMBER $NEW
 #define BUILD_DATE "$DATE"
 
-#define OS_NAME "MountainOS"
+#define OS_NAME "SndOS"
 #define OS_VERSION "3.1.3"
 
-#define OS_KRNL_NAME "Munt3"
+#define OS_KRNL_NAME "snd_Munt3"
 #define OS_KRNL_VERSION "3.1.3"
 
 #endif /* BUILD_H */

@@ -1,6 +1,11 @@
 *.bak
 *.elf
+*.EFI
 *.o
+build/*
+initramfs/*
+bin/*
+
 *.bin
 *.map
 *.log
@@ -13,4 +18,12 @@
 *.tar
 *.img
 
+*.swp
 *.mos_cfg
+initramfs.tar
+iso_root/boot/initramfs.tar
+iso_root/boot/kernel.elf
+iso_root/sparkles.iso
+scripts/compilers/
+include/.build_counter
+include/os_build.h

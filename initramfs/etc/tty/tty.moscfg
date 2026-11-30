@@ -1,4 +1,4 @@
-FONT:  str=/usr/share/fonts/alt-8x16.psf
+FONT:  str=/usr/share/fonts/ter-v16n.psf
 PAL:   str=/usr/share/palettes/base.moscfg
 
 SHELL:  str=/bin/uxsh

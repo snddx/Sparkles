@@ -1,11 +1,11 @@
 CC=gcc
 LD=ld
-CFLAGS_INIT = -c -std=gnu11 -ffreestanding -fno-stack-protector -fno-stack-check -fno-lto -mgeneral-regs-only \
-	-fno-omit-frame-pointer -fPIE -m64 -march=x86-64 -mno-80387 -mno-mmx -mno-sse -mno-sse2 -mno-red-zone
+CFLAGS_INIT = -O3 -Wall -Wextra -c -std=gnu23 -ffreestanding -fno-stack-protector -fno-stack-check -fno-lto -mgeneral-regs-only \
+	-fno-omit-frame-pointer -fPIE -m64 -march=x86-64-v2 -mno-80387  -mno-red-zone #-fopt-info-vec-missed
 CINCLUDES = -I include
 
-KRNL_SRC        = $(wildcard krnl/*.c) $(wildcard krnl/**/*.c) $(wildcard krnl/**/**/*.c)
-KRNL_INC    = -I krnl/
+KRNL_SRC        = $(wildcard sys/*.c) $(wildcard sys/**/*.c) $(wildcard sys/**/**/*.c)
+KRNL_INC        = -I sys
 KRNL_BUILD      = build
 
 
@@ -20,25 +20,25 @@ initramfs:
 	
 kernel: $(KRNL_SRC)
 	@sh scripts/update_build_counter.sh
-	@mkdir -p $(KRNL_BUILD)/krnl
+	@mkdir -p $(KRNL_BUILD)/sys
 	@for src in $(KRNL_SRC); do \
 		base=$${src##*/}; \
 		echo "[CC] Compiling $$base..."; \
-		$(CC) $(CFLAGS_INIT) $(CINCLUDES) $(KRNL_INC) $$src -o $(KRNL_BUILD)/krnl/$$base.o; \
+		$(CC) $(CFLAGS_INIT) $(CINCLUDES) $(KRNL_INC) $$src -o $(KRNL_BUILD)/sys/$$base.o; \
 	done
-	@if [ ! -f $(KRNL_BUILD)/krnl/ksyms_data.c.o ]; then \
+	@if [ ! -f $(KRNL_BUILD)/sys/ksyms_data.c.o ]; then \
 		echo "[KSYMS] Generating stub symbol table for pass 1..."; \
 		printf '#include <stdint.h>\ntypedef struct { uint64_t addr; const char *name; } ksym_entry_t;\nconst ksym_entry_t ksym_table[] = {};\nconst uint64_t ksym_count = 0;\n' \
-			> $(KRNL_BUILD)/krnl/ksyms_data.c; \
-		$(CC) $(CFLAGS_INIT) $(CINCLUDES) $(KRNL_INC) $(KRNL_BUILD)/krnl/ksyms_data.c -o $(KRNL_BUILD)/krnl/ksyms_data.c.o; \
+			> $(KRNL_BUILD)/sys/ksyms_data.c; \
+		$(CC) $(CFLAGS_INIT) $(CINCLUDES) $(KRNL_INC) $(KRNL_BUILD)/sys/ksyms_data.c -o $(KRNL_BUILD)/sys/ksyms_data.c.o; \
 	fi
 	@echo "[LD] Linking kernel.elf (pass 1 — for symbol extraction)..."
-	@$(LD) $(KRNL_BUILD)/krnl/*.o -o kernel.elf -T krnl/linker.ld -nostdlib -static -pie --no-dynamic-linker -z text -z max-page-size=0x1000
+	@$(LD) $(KRNL_BUILD)/sys/*.o -o kernel.elf -T sys/linker.ld -nostdlib -static -pie --no-dynamic-linker -z text -z max-page-size=0x1000
 	@echo "[KSYMS] Generating symbol table..."
-	@sh scripts/gen_ksyms.sh kernel.elf $(KRNL_BUILD)/krnl/ksyms_data.c
-	@$(CC) $(CFLAGS_INIT) $(CINCLUDES) $(KRNL_INC) $(KRNL_BUILD)/krnl/ksyms_data.c -o $(KRNL_BUILD)/krnl/ksyms_data.c.o
+	@sh scripts/gen_ksyms.sh kernel.elf $(KRNL_BUILD)/sys/ksyms_data.c
+	@$(CC) $(CFLAGS_INIT) $(CINCLUDES) $(KRNL_INC) $(KRNL_BUILD)/sys/ksyms_data.c -o $(KRNL_BUILD)/sys/ksyms_data.c.o
 	@echo "[LD] Linking kernel.elf (pass 2 — with symbol table)..."
-	@$(LD) $(KRNL_BUILD)/krnl/*.o -o kernel.elf -T krnl/linker.ld -nostdlib -static -pie --no-dynamic-linker -z text -z max-page-size=0x1000
+	@$(LD) $(KRNL_BUILD)/sys/*.o -o kernel.elf -T sys/linker.ld -nostdlib -static -pie --no-dynamic-linker -z text -z max-page-size=0x1000
 
 iso: kernel initramfs
 	mkdir -p iso_root/boot
@@ -56,24 +56,32 @@ iso: kernel initramfs
 			-no-emul-boot -boot-load-size 4 -boot-info-table \
 			--efi-boot boot/limine-uefi-cd.bin \
 			-efi-boot-part --efi-boot-image --protective-msdos-label \
-			iso_root -o muntos.iso
+			iso_root -o sparkles.iso
 
-	./limine/limine bios-install muntos.iso
+	./limine/limine bios-install sparkles.iso
 
+#run: iso
+#	qemu-system-x86_64 -cdrom sparkles.iso -d int -no-reboot -D qemu.log 
+#		-accel kvm -cpu host -smp sockets=1,cores=8,threads=1 \
+		-M q35 -m 512M -serial stdio -device pci-ohci \
+		-drive if=none,id=sda,file=ext2.img,format=raw \
+		-device ahci,id=ahci \
+		-device ide-hd,drive=sda,bus=ahci.0 
 run: iso
-	qemu-system-x86_64 -cdrom muntos.iso -d int -no-reboot -D qemu.log \
-		-accel kvm -cpu host -smp sockets=1,cores=8,threads=1 \
-		-M q35 -m 256M -serial stdio -device pci-ohci \
+	qemu-system-x86_64 -cdrom sparkles.iso -d int -no-reboot -D qemu.log \
+		-smp sockets=1,cores=8,threads=1 \
+		-M q35 -m 512M -serial stdio -device pci-ohci \
 		-drive if=none,id=sda,file=ext2.img,format=raw \
 		-device ahci,id=ahci \
 		-device ide-hd,drive=sda,bus=ahci.0 
 
 run-host: iso
-	qemu-system-x86_64 -cdrom muntos.iso -d int -no-reboot -D qemu.log \
-		-accel kvm -cpu host -smp sockets=1,cores=8,threads=1 \
+	qemu-system-x86_64 -cdrom sparkles.iso -d int -no-reboot -D qemu.log \
+		-enable-kvm \
+		 -cpu host -smp sockets=1,cores=8,threads=1 \
 		-M q35 -m 256M -serial stdio \
 		-drive if=none,id=stick,file=kernel.elf,format=raw \
-		-drive if=none,id=sda,file=initramfs.tar,format=raw \
+		-drive if=none,id=sda,file=ext2.img,format=raw \
 		-device ahci,id=ahci \
 		-device ide-hd,drive=sda,bus=ahci.0 \
 		-device pci-ohci -device usb-kbd \
@@ -82,8 +90,8 @@ run-host: iso
 
 prepare-sdk:
 	@echo "Preparing SDK..."
-	@cp krnl/api/sysnums.h munt3os-sdk/sys/
-	@cp krnl/api/sysdef.h munt3os-sdk/sys/
+	@cp sys/api/sysnums.h munt3os-sdk/sys/
+	@cp sys/api/sysdef.h munt3os-sdk/sys/
 
 prepare-ext2:
 	@echo "Preparing ext2 filesystem image..."
@@ -99,36 +107,5 @@ prepare-ext2:
 clean:
 	rm -rf build/*
 	rm -f kernel.elf
-	rm -f muntos.iso
+	rm -f sparkles.iso
 
-OBJS = \
-    build/krnl/boot0.o \
-    build/krnl/cstdlib.o \
-    build/krnl/font6x8.o \
-    build/krnl/kernel.o \
-	build/krnl/kpanic.o \
-    build/krnl/log.o \
-    build/krnl/memio.o \
-    build/krnl/mm.o \
-    build/krnl/printf.o \
-    build/krnl/tty.o \
-    build/krnl/dev/null.o \
-    build/krnl/dev/random.o \
-    build/krnl/dev/zero.o \
-    build/krnl/fs/devfs.o \
-    build/krnl/fs/tarfs.o \
-	build/krnl/fs/ext2.o \
-    build/krnl/fs/vfs.o \
-    build/krnl/hw/acpi.o \
-    build/krnl/hw/COM.o \
-    build/krnl/hw/cpuid.o \
-    build/krnl/hw/idt.o \
-    build/krnl/hw/pcie.o \
-    build/krnl/hw/ps2.o \
-    build/krnl/hw/video.o \
-    build/krnl/hw/usb/usb.o \
-    build/krnl/mem/kbuddy.o \
-    build/krnl/mem/kheap.o \
-	build/krnl/util/list.o \
-	build/krnl/util/hashmap.o \
-	
