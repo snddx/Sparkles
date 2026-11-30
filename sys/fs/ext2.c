@@ -1332,9 +1332,12 @@ ext2_stat(vfs_node_t *node, struct stat *st)
 	st->st_uid = in->i_uid;
 	st->st_gid = in->i_gid;
 	st->st_size = in->i_size;
-	st->st_atime = in->i_atime;
-	st->st_mtime = in->i_mtime;
-	st->st_ctime = in->i_ctime;
+	st->st_atime.tv_sec  = in->i_atime;
+	st->st_atime.tv_nsec = 0;
+	st->st_mtime.tv_sec  = in->i_mtime;
+	st->st_mtime.tv_nsec = 0;
+	st->st_ctime.tv_sec  = in->i_ctime;
+	st->st_ctime.tv_nsec = 0;
 	st->st_blksize = nd->fs->block_size;
 	st->st_blocks = in->i_blocks;
 	return 0;

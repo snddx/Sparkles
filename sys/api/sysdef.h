@@ -33,21 +33,28 @@ typedef uint64_t off64_t;
 typedef int64_t blkcnt64_t;
 typedef uint64_t ino64_t;
 
+struct linux_timespec {
+    int64_t tv_sec;
+    int64_t tv_nsec;
+};
+
+
 struct stat {
-	dev_t st_dev;
-	ino_t st_ino;
-	mode_t st_mode;
-	nlink_t st_nlink;
-	uid_t st_uid;
-	gid_t st_gid;
-	dev_t st_rdev;
-	off_t st_size;
-	time_t st_atime;
-	time_t st_mtime;
-	time_t st_ctime;
-	blksize_t st_blksize;
-	blkcnt_t st_blocks;
-	mode_t st_attr;
+	uint64_t st_dev;
+	uint64_t st_ino;
+	uint64_t st_nlink;
+	uint32_t st_mode;
+	uint32_t st_uid;
+	uint32_t st_gid;
+	uint32_t __pad0;
+	uint64_t st_rdev;
+	int64_t  st_size;
+	int64_t  st_blksize;
+	int64_t  st_blocks;
+	struct linux_timespec st_atime;
+	struct linux_timespec st_mtime;
+	struct linux_timespec st_ctime;
+	int64_t  __unused[3];
 };
 
 struct stat64 {

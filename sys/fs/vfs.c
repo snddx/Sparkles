@@ -471,9 +471,12 @@ kstat(vfs_node_t *node, struct stat *stat_buf)
 			stat_buf->st_blocks = node->blocks;
 			stat_buf->st_blksize = node->blksize;
 
-			stat_buf->st_atime = node->atime;
-			stat_buf->st_mtime = node->mtime;
-			stat_buf->st_ctime = node->ctime;
+			stat_buf->st_atime.tv_sec  = node->atime;
+			stat_buf->st_atime.tv_nsec = 0;
+			stat_buf->st_mtime.tv_sec  = node->mtime;
+			stat_buf->st_mtime.tv_nsec = 0;
+			stat_buf->st_ctime.tv_sec  = node->ctime;
+			stat_buf->st_ctime.tv_nsec = 0;
 		}
 	}
 }

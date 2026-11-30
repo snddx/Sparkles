@@ -6,6 +6,8 @@
 
 #include <api/sysdef.h>
 
+struct file;
+struct poll_table;
 typedef struct vfs_node vfs_node_t;
 typedef struct vfs_operations vfs_operations_t;
 typedef struct dirent dirent_t;

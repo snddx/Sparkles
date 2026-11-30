@@ -125,11 +125,20 @@ tarfs_stat(vfs_node_t *node, struct stat *st)
 {
 	if (!node->device || !st)
 		return -1;
+	
+	memset(st, 0, sizeof(*st));
+	st->st_size = node->size;
+	st->st_nlink = 1;
+
 	st->st_dev = 0;
 	st->st_ino = node->inode;
 	st->st_mode = node->mask;
-	if (node->type == VFS_DIRECTORY) {
-		st->st_mode |= TARFS_S_IFDIR;
+	switch (node->type){
+		case VFS_DIRECTORY:
+			st->st_mode |= TARFS_S_IFDIR;
+			break;
+		case VFS_FILE:
+			st->st_mode |= 0100000;
 	}
 
 	st->st_blksize = 4096;
@@ -358,6 +367,7 @@ tarfs_mount(const char *source, const char *target, void *data)
 			strncpy(file_n->name, file_name, sizeof(file_n->name) - 1);
 			file_n->inode = inode_counter++;
 			file_n->type = VFS_FILE;
+
 			file_n->size = size;
 			file_n->ops = &tarfs_ops;
 			file_n->mask = mode & 0777;

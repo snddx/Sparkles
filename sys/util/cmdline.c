@@ -481,7 +481,6 @@ parse_and_execute(tty_t *tty, char *line)
 	char *p = line;
 
 	while (*p && argc < CMDLINE_MAXARGS) {
-		LOG_INFO("%d\n", __LINE__);
 		while (isspace((unsigned char)*p))
 			++p;
 		if (*p == '\0')
